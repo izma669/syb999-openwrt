@@ -41,3 +41,5 @@ define Host/Clean
 endef
 
 $(eval $(call HostBuild))
+
+HOST_CFLAGS += -DHAVE_WORKING_O_NOFOLLOW=0
