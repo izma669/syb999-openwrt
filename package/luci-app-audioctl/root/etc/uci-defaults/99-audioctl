@@ -1,0 +1,11 @@
+#!/bin/sh
+# 首次启动时给 AirPlay 一个默认名称并启用
+uci -q get shairport-sync.shairport_sync >/dev/null 2>&1 || exit 0
+uci -q set shairport-sync.shairport_sync.enabled='1'
+uci -q set shairport-sync.shairport_sync.name='PISEN WPR003N'
+uci -q set shairport-sync.shairport_sync.output_backend='alsa'
+uci -q set shairport-sync.shairport_sync.mdns_backend='avahi'
+uci -q set shairport-sync.shairport_sync.alsa_output_device='default'
+uci -q set shairport-sync.shairport_sync.ignore_volume_control='yes'
+uci -q commit shairport-sync
+exit 0
