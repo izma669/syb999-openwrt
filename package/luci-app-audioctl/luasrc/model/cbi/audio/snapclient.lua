@@ -62,7 +62,7 @@ o.rmempty = false
 local note = s:option(DummyValue, "_samplenote", "")
 note.rawhtml = true
 function note.cfgvalue(self, section)
-	return '<div style="color:#888;font-size:12px;line-height:1.7;">重采样有音质损耗，如果你的声卡只支持极少数的流格式为增加兼容性建议统一采样为您声卡设备支持的格式。当前直接输出 hw:0,0，不需要 ALSA plug/dmix 做二次转换。</div>' ..
+	return '<div style="color:#888;font-size:12px;line-height:1.7;">重采样有音质损耗，如果你的声卡只支持极少数的流格式，为增加兼容性建议统一采样为您声卡设备支持的格式。这里的重采样插件是 Snapclient 自己做的，不用 ALSA 的 plug，采样后的音频流会进入声卡硬件。</div>' ..
 		'<script>(function(){var s=document.querySelector(\'select[id*="resample_format"]\');if(s){for(var i=0;i<s.options.length;i++)s.options[i].style.color="#1a7f37";}})();</script>' ..
 		'<script>(function(){var cb=document.querySelector(\'input[id*="resample"]\');var sel=document.querySelector(\'select[id*="resample_format"]\');if(!cb||!sel)return;var a=cb.closest(".cbi-value"),b=sel.closest(".cbi-value");if(!a||!b||a===b)return;var fa=a.querySelector(".cbi-value-field"),fb=b.querySelector(".cbi-value-field");if(!fa||!fb)return;fa.style.display="flex";fa.style.alignItems="center";fa.style.gap="10px";fa.appendChild(fb);b.style.display="none";})();</script>' ..
 		'<script>(function(){var s=document.querySelector(\'input[id*="main.server"]\'),p=document.querySelector(\'input[id*="main.port"]\');if(!s||!p)return;var a=s.closest(".cbi-value"),b=p.closest(".cbi-value");if(!a||!b||a===b)return;var fa=a.querySelector(".cbi-value-field"),fb=b.querySelector(".cbi-value-field");if(!fa||!fb)return;fa.style.display="flex";fa.style.alignItems="center";fa.style.gap="10px";var l=document.createElement("span");l.textContent="端口";l.style.color="#666";fa.appendChild(l);fa.appendChild(fb);b.style.display="none";})();</script>'
