@@ -183,22 +183,24 @@ function info.cfgvalue(self, section)
 	end
 
 	local rows = {
-		{ "连接状态", state },
+		{ "连接状态", state, "si_state" },
 		{ "snapclient 版本", ver ~= "" and ver or "-" },
 		{ "服务器版本", srvver ~= "" and srvver or "未获取" },
-		{ "流名称", stream ~= "" and stream or "-" },
+		{ "流名称", stream ~= "" and stream or "-", "si_stream" },
 		{ "最近一次断线/重启", last ~= "" and last or "本次运行未断线" },
-		{ "接收到的流格式", codec and string.format("%s %s", codec, fmt or "") or "-" },
-		{ "服务器参数", srvset },
-		{ "实际 ALSA 输出", snd },
+		{ "接收到的流格式", codec and string.format("%s %s", codec, fmt or "") or "-", "si_codec" },
+		{ "服务器参数", srvset, "si_srvset" },
+		{ "实际 ALSA 输出", snd, "si_pcm" },
 		{ "系统运行时长差", fmt_diff(diff) .. "（不是时钟偏差）" },
 	}
 
 	local html = '<table class="table" style="width:100%;">'
 	for _, r in ipairs(rows) do
+		local val = esc(r[2])
+		if r[3] then val = '<span id="' .. r[3] .. '">' .. val .. '</span>' end
 		html = html .. string.format(
 			'<tr><td style="width:30%%;color:#666;">%s</td><td>%s</td></tr>',
-			esc(r[1]), esc(r[2]))
+			esc(r[1]), val)
 	end
 	html = html .. '<tr><td style="color:#666;">服务器 PING / 丢包</td><td><span id="srv_rtt">-</span> ms / <span id="srv_loss">-</span>%</td></tr>'
 	html = html .. '</table>'
@@ -214,6 +216,22 @@ function info.cfgvalue(self, section)
 	html = html .. '<script>(function(){var sel=document.querySelector(\'select[id*="logs"]\');var box=document.getElementById("logslot");var row=sel?sel.closest(".cbi-value"):null;var f=sel?sel.closest(".cbi-value-field"):null;if(sel&&box&&row&&f){box.appendChild(f);row.style.display="none";}})();</script>'
 
 	local ping_url = luci.dispatcher.build_url("admin", "services", "audioctl_ping") or ""
+	local info_url = luci.dispatcher.build_url("admin", "services", "audioctl_snapinfo") or ""
+	html = html .. '<script>' ..
+		'function refreshInfo(){' ..
+		'var x=new XMLHttpRequest();' ..
+		'x.open("GET","' .. info_url .. '?_="+Date.now(),true);' ..
+		'x.onreadystatechange=function(){if(x.readyState!==4||x.status!==200)return;' ..
+		'var d;try{d=JSON.parse(x.responseText);}catch(e){return;}' ..
+		'function set(id,v){var e=document.getElementById(id);if(e)e.textContent=v||"-";}' ..
+		'set("si_state",d.state);' ..
+		'set("si_stream",d.stream);' ..
+		'set("si_codec",d.codec?(d.codec+" "+(d.fmt||"")):"-");' ..
+		'set("si_pcm",d.pcm?(d.pcm+", "+(d.rate||"?")+" Hz, "+(d.ch||"?")+" ch"):"-");' ..
+		'set("si_srvset",d.buf?("buffer "+d.buf+"ms / latency "+(d.lat||"?")+"ms / volume "+(d.vol||"?")+"% / "+(d.mute==="1"?"静音":"未静音")):"-");' ..
+		'};x.send();}' ..
+		'refreshInfo();setInterval(refreshInfo,3000);' ..
+		'</script>'
 	html = html .. '<script>' ..
 		'function refreshRtt(){' ..
 		'var x=new XMLHttpRequest();' ..

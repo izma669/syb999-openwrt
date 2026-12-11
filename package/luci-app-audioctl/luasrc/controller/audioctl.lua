@@ -5,6 +5,7 @@ function index()
 	entry({"admin", "services", "audioctl_volume"}, call("volume"), nil).leaf = true
 	entry({"admin", "services", "audioctl_snapvol"}, call("snapvol"), nil).leaf = true
 	entry({"admin", "services", "audioctl_ping"}, call("ping"), nil).leaf = true
+	entry({"admin", "services", "audioctl_snapinfo"}, call("snapinfo"), nil).leaf = true
 	entry({"admin", "services", "audioctl_volstatus"}, call("volstatus"), nil).leaf = true
 	entry({"admin", "services", "audioctl_hwcap"}, call("hwcap"), nil).leaf = true
 end
@@ -19,6 +20,39 @@ function hwcap()
 	sys.call("/etc/init.d/shairport-sync start >/dev/null 2>&1")
 	luci.http.prepare_content("text/plain")
 	luci.http.write(out)
+end
+
+function snapinfo()
+	local sys = require "luci.sys"
+	local function last(pat)
+		return sys.exec("logread 2>/dev/null | grep -a '" .. pat .. "' | tail -n1") or ""
+	end
+	local l, codec, fmt, pcm, rate, ch, stream, buf, lat, vol, mute
+	l = last("Codec:")
+	if l ~= "" then codec, fmt = l:match("Codec: ([%w]+), sampleformat: ([-%w:]+)") end
+	l = last("PCM name")
+	if l ~= "" then pcm, rate, ch = l:match("PCM name: (.-), sample rate: (%d+) Hz, channels: (%d+)") end
+	l = last("STREAM")
+	if l ~= "" then stream = l:match('"STREAM":"([^"]+)"') end
+	l = last("ServerSettings")
+	if l ~= "" then buf, lat, vol, mute = l:match("buffer: (%d+), latency: (%d+), volume: (%d+), muted: (%d+)") end
+	local log = sys.exec("logread 2>/dev/null | grep -a snapclient | tail -n 20") or ""
+	local state = "等待音频流"
+	for line in log:gmatch("[^\r\n]+") do
+		if line:find("No chunk received", 1, true) then
+			state = "已连接 / 暂无数据"
+		elseif line:find("XRUN", 1, true) or line:find("Not enough frames", 1, true) or line:find("Failed to get chunk", 1, true) then
+			state = "已连接 / 数据断续"
+		elseif line:find("First chunk", 1, true) or line:find("Sampleformat:", 1, true) then
+			state = "已连接 / 收流中"
+		end
+	end
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({
+		codec = codec, fmt = fmt, pcm = pcm, rate = rate, ch = ch,
+		stream = stream, buf = buf, lat = lat, vol = vol, mute = mute,
+		state = state,
+	})
 end
 
 function volstatus()
