@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <signal.h>
+#include <time.h>
 
 #define SRC "/tmp/snapfifo"
 #define OUT44 "/tmp/snapfifo44"
@@ -100,6 +101,7 @@ int main(void)
     long item = -1;
     char target_path[64] = "";
     unsigned char buf[8192];
+    time_t next_query = 0;
 
     while (running) {
         struct pollfd pfd = { .fd = src, .events = POLLIN };
@@ -109,19 +111,22 @@ int main(void)
             ssize_t n = read(src, buf, sizeof(buf));
             if (n <= 0) { usleep(20000); continue; }
 
-            long id = get_item_id();
-            if (id > 0 && id != item) {
-                int r = get_samplerate(id);
-                if (r > 0) {
-                    item = id;
-                    if (r != rate) {
-                        rate = r;
-                        const char *path = (rate == 44100) ? OUT44 : (rate == 96000) ? OUT96 : OUT48;
-                        if (target >= 0) close(target);
-                        target = -1;
-                        snprintf(target_path, sizeof(target_path), "%s", path);
-                        target = open_target(path);
-                        switch_stream(rate);
+            if (time(NULL) >= next_query) {
+                next_query = time(NULL) + 1;
+                long id = get_item_id();
+                if (id > 0 && id != item) {
+                    int r = get_samplerate(id);
+                    if (r > 0) {
+                        item = id;
+                        if (r != rate) {
+                            rate = r;
+                            const char *path = (rate == 44100) ? OUT44 : (rate == 96000) ? OUT96 : OUT48;
+                            if (target >= 0) close(target);
+                            target = -1;
+                            snprintf(target_path, sizeof(target_path), "%s", path);
+                            target = open_target(path);
+                            switch_stream(rate);
+                        }
                     }
                 }
             }
