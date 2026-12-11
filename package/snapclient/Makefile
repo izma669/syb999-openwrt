@@ -39,6 +39,7 @@ define Package/snapclient/install
 	$(INSTALL_BIN) ./files/ld-musl-mips-sf.so.1 $(1)/lib/ld-musl-mips-sf.so.1
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/snapclient.init $(1)/etc/init.d/snapclient
+	$(INSTALL_BIN) ./files/soundcard-cap.sh $(1)/usr/bin/soundcard-cap.sh
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/snapclient.config $(1)/etc/config/snapclient
 endef
