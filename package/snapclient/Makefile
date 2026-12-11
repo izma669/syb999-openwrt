@@ -40,6 +40,7 @@ define Package/snapclient/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/snapclient.init $(1)/etc/init.d/snapclient
 	$(INSTALL_BIN) ./files/soundcard-cap.sh $(1)/usr/bin/soundcard-cap.sh
+	$(INSTALL_BIN) ./files/snapclient-log.sh $(1)/usr/bin/snapclient-log.sh
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/snapclient.config $(1)/etc/config/snapclient
 endef
