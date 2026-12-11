@@ -21,7 +21,7 @@ start_service() {
 	[ -s /tmp/soundcard_caps ] || /usr/bin/soundcard-cap.sh >/dev/null 2>&1
 
 	procd_open_instance
-	procd_set_param command /usr/bin/snapclient-log.sh -h "$server" -p "$port" -s "$soundcard" --logs "$logs" --latency "$latency" $extra
+	procd_set_param command /usr/bin/snapclient -h "$server" -p "$port" -s "$soundcard" --logs "$logs" --latency "$latency" $extra
 	procd_set_param env LD_LIBRARY_PATH=/usr/lib/snapclient
 	procd_set_param respawn 3600 5 0
 	procd_set_param stdout 1
