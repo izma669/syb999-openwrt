@@ -1,5 +1,5 @@
 #!/bin/sh
-# Audio pipeline: per-input SoXR resample, then amix to one fixed-format FIFO.
+# Audio pipeline: per-input SoX rate -v resample, then amix to one fixed-format FIFO.
 # Inputs are raw S16_LE stereo FIFOs.
 . /lib/functions.sh
 
@@ -27,12 +27,24 @@ build_args() {
 	INPUTS=""
 	FILTER=""
 	N=0
+	SOX_PIDS=""
 	add_input() {
-		local name="$1" path="$2" rate="$3"
+		local name="$1" path="$2" rate="$3" tmp
 		[ -n "$path" ] || return 0
 		[ -p "$path" ] || [ -e "$path" ] || return 0
-		INPUTS="$INPUTS -f s16le -ar $rate -ac 2 -i $path"
-		FILTER="$FILTER[${N}:a]aresample=${RATE},apad[a${N}];"
+		if [ "$rate" = "$RATE" ]; then
+			INPUTS="$INPUTS -f s16le -ar $RATE -ac 2 -i $path"
+		else
+			tmp="/tmp/ap_${name}.fifo"
+			rm -f "$tmp"
+			mkfifo "$tmp" 2>/dev/null || return 0
+			sox -q -t raw -r "$rate" -e signed-integer -b 16 -c 2 "$path" \
+				-t raw -r "$RATE" -e signed-integer -b 16 -c 2 "$tmp" \
+				rate -v >>/tmp/audio_pipeline.log 2>&1 &
+			SOX_PIDS="$SOX_PIDS $!"
+			INPUTS="$INPUTS -f s16le -ar $RATE -ac 2 -i $tmp"
+		fi
+		FILTER="$FILTER[${N}:a]apad[a${N}];"
 		N=$((N + 1))
 	}
 	[ "$OWNTONE_ENABLED" = "1" ] && add_input owntone "$OWNTONE_PATH" "$OWNTONE_RATE"
@@ -44,19 +56,19 @@ build_args() {
 	local i=0
 	while [ "$i" -lt "$N" ]; do mixes="${mixes}[a${i}]"; i=$((i + 1)); done
 	FILTER="${FILTER}${mixes}amix=inputs=${N}:duration=longest:normalize=${NORMALIZE}[out]"
+	echo "$SOX_PIDS" > /var/run/audio_pipeline_sox.pids
 	return 0
 }
 
 start() {
 	get_conf
 	[ "$ENABLED" = "1" ] || return 0
+	stop
 	build_args || {
 		logger -t audio_pipeline "no enabled input FIFO"
 		return 1
 	}
-	stop
 	rm -f "$OUT"
-	# Create output FIFO; Snapserver may create it too.
 	[ -p "$OUT" ] || mkfifo "$OUT" 2>/dev/null
 
 	ffmpeg -nostdin -y -hide_banner -loglevel warning \
@@ -64,13 +76,17 @@ start() {
 		-filter_complex "$FILTER" \
 		-map "[out]" -f s16le -ar "$RATE" -ac 2 "$OUT" \
 		>>/tmp/audio_pipeline.log 2>&1
+	stop
 	logger -t audio_pipeline "stopped"
 }
 
 stop() {
 	[ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
-	rm -f "$PIDFILE"
+	[ -f /var/run/audio_pipeline_sox.pids ] && \
+		for p in $(cat /var/run/audio_pipeline_sox.pids); do kill "$p" 2>/dev/null; done
+	rm -f "$PIDFILE" /var/run/audio_pipeline_sox.pids
 	pkill -9 -f 'ffmpeg .*snapfifo_pipeline' 2>/dev/null
+	pkill -9 -f 'sox .*ap_.*fifo' 2>/dev/null
 }
 
 apply_snapserver() {
@@ -95,9 +111,10 @@ buffer = 1000
 [logging]
 filter = *:info
 EOF
-	/etc/init.d/snapserver restart >/dev/null 2>&1
+}
+
+switch_groups() {
 	sleep 2
-	# Point every existing group at the single pipeline stream.
 	wget -qO /tmp/ap-status.json --post-data='{"id":1,"jsonrpc":"2.0","method":"Server.GetStatus"}' http://127.0.0.1:1780/jsonrpc 2>/dev/null
 	for gid in $(/usr/bin/jsonfilter -i /tmp/ap-status.json -e '@.result.server.groups[*].id' 2>/dev/null); do
 		wget -qO /dev/null --post-data="{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"Group.SetStream\",\"params\":{\"id\":\"$gid\",\"stream_id\":\"default\"}}" http://127.0.0.1:1780/jsonrpc 2>/dev/null
@@ -113,6 +130,19 @@ restore_snapserver() {
 case "$1" in
 	start) start ;;
 	stop) stop ;;
-	apply) get_conf; if [ "$ENABLED" = "1" ]; then apply_snapserver; /etc/init.d/audio_pipeline restart >/dev/null 2>&1; else stop; restore_snapserver; fi ;;
+	apply)
+		get_conf
+		if [ "$ENABLED" = "1" ]; then
+			/etc/init.d/snapserver stop >/dev/null 2>&1
+			apply_snapserver
+			/etc/init.d/audio_pipeline restart >/dev/null 2>&1
+			sleep 1
+			/etc/init.d/snapserver start >/dev/null 2>&1
+			switch_groups
+		else
+			stop
+			restore_snapserver
+		fi
+		;;
 	*) echo "usage: $0 start|stop|apply" >&2; exit 1 ;;
 esac

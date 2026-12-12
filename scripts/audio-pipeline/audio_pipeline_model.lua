@@ -1,10 +1,16 @@
 local m, s, o
 
 m = Map("audio_pipeline", translate("音频处理"),
-	translate("多路音源先统一重采样，再混合成一条固定格式的流。客户端只需要连接 Snapserver 的 default 流，不需要手动切源。"))
+	translate("多路音源会先用 SoX rate -v 统一采样，再混合成一条固定格式的流。客户端只需要连接 Snapserver 的 default 流，不需要手动切源。"))
 
 s = m:section(NamedSection, "main", "pipeline", translate("处理链"))
 s.anonymous = true
+
+local back = s:option(DummyValue, "_back", "")
+back.rawhtml = true
+function back.cfgvalue(self, section)
+	return '<a class="cbi-button" href="' .. luci.dispatcher.build_url("admin", "services", "snapcast") .. '">← 返回 Snapcast 服务端</a>'
+end
 
 o = s:option(Flag, "enabled", translate("启用音频处理"))
 o.default = "0"
