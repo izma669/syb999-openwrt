@@ -66,18 +66,68 @@ build_args() {
 	return 0
 }
 
+start_auto() {
+	# Keep the output FIFO open for Snapserver even while SoX restarts.
+	( exec 3>"$OUT"; while :; do sleep 3600; done ) &
+	echo $! > /var/run/audio_pipeline_holder.pid
+	LAST_RATE=""
+	SOX_PID=""
+	while :; do
+		wget -qO /tmp/ap-player.json http://127.0.0.1:3689/api/player 2>/dev/null
+		local item track rate
+		item=$(/usr/bin/jsonfilter -i /tmp/ap-player.json -e '@.item_id' 2>/dev/null)
+		rate=""
+		if [ -n "$item" ] && [ "$item" != "0" ]; then
+			wget -qO /tmp/ap-queue.json http://127.0.0.1:3689/api/queue 2>/dev/null
+			track=$(/usr/bin/jsonfilter -i /tmp/ap-queue.json -e "@.items[@.id=$item].track_id" 2>/dev/null)
+			if [ -n "$track" ]; then
+				wget -qO /tmp/ap-track.json "http://127.0.0.1:3689/api/library/tracks/$track" 2>/dev/null
+				rate=$(/usr/bin/jsonfilter -i /tmp/ap-track.json -e '@.samplerate' 2>/dev/null)
+			fi
+		fi
+		case "$rate" in
+			44100|48000|96000) ;;
+			*) rate="" ;;
+		esac
+		if [ -n "$rate" ]; then
+			if [ "$rate" != "$LAST_RATE" ] || ! kill -0 "$SOX_PID" 2>/dev/null; then
+				[ -n "$SOX_PID" ] && kill "$SOX_PID" 2>/dev/null
+				sox -q -t raw -r "$rate" -e signed-integer -b 16 -c 2 "$OWNTONE_PATH" \
+					-t raw -r "$RATE" -e signed-integer -b 16 -c 2 "$OUT" \
+					rate -v >>/tmp/audio_pipeline.log 2>&1 &
+				SOX_PID=$!
+				LAST_RATE="$rate"
+				logger -t audio_pipeline "auto: $rate -> $RATE (sox pid $SOX_PID)"
+			fi
+		fi
+		sleep 1
+	done
+}
+
 start() {
 	get_conf
 	[ "$ENABLED" = "1" ] || return 0
 	stop
+	rm -f "$OUT"
+	[ -p "$OUT" ] || mkfifo "$OUT" 2>/dev/null
+
+	if [ "$OWNTONE_ENABLED" = "1" ] && [ "$AIRPLAY_ENABLED" = "0" ] && 	   [ "$DLNA_ENABLED" = "0" ] && [ "$OWNTONE_PATH" = "/tmp/snapfifo" ]; then
+		start_auto
+		return
+	fi
+
+	# Single Owntone input at a different rate: let SoX write the final FIFO
+	# directly, no FFmpeg/amix in the path.
+	if [ "$OWNTONE_ENABLED" = "1" ] && [ "$AIRPLAY_ENABLED" = "0" ] && \
+	   [ "$DLNA_ENABLED" = "0" ] && [ "$OWNTONE_RATE" != "$RATE" ]; then
+		exec sox -q -t raw -r "$OWNTONE_RATE" -e signed-integer -b 16 -c 2 "$OWNTONE_PATH" \
+			-t raw -r "$RATE" -e signed-integer -b 16 -c 2 "$OUT" rate -v
+	fi
+
 	build_args || {
 		logger -t audio_pipeline "no enabled input FIFO"
 		return 1
 	}
-	rm -f "$OUT"
-	[ -p "$OUT" ] || mkfifo "$OUT" 2>/dev/null
-
-	# Single input already at the target rate: no FFmpeg/amix needed.
 	if [ "$N" = "1" ] && [ "$SINGLE_RATE" = "$RATE" ]; then
 		exec cat "$SINGLE_PATH" > "$OUT"
 	fi
@@ -96,6 +146,8 @@ stop() {
 	[ -f /var/run/audio_pipeline_sox.pids ] && \
 		for p in $(cat /var/run/audio_pipeline_sox.pids); do kill "$p" 2>/dev/null; done
 	rm -f "$PIDFILE" /var/run/audio_pipeline_sox.pids
+	[ -f /var/run/audio_pipeline_holder.pid ] && kill "$(cat /var/run/audio_pipeline_holder.pid)" 2>/dev/null
+	rm -f /var/run/audio_pipeline_holder.pid
 	pkill -9 -f 'ffmpeg .*snapfifo_pipeline' 2>/dev/null
 	pkill -9 -f 'sox .*ap_.*fifo' 2>/dev/null
 }
