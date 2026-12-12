@@ -15,7 +15,7 @@ o = s:option(ListValue, "rate", translate("输出采样率"))
 o:value("44100", "44100 Hz")
 o:value("48000", "48000 Hz")
 o:value("96000", "96000 Hz")
-o.default = "48000"
+o.default = "44100"
 o.rmempty = false
 o.description = translate("所有输入都会用 SoXR 重采样到这个采样率。")
 

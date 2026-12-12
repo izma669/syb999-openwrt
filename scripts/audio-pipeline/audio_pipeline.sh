@@ -70,9 +70,7 @@ start() {
 stop() {
 	[ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
 	rm -f "$PIDFILE"
-	# Also stop an orphan from a previous run.
-	pgrep -f 'audio_pipeline|snapfifo_pipeline' >/dev/null 2>&1 && \
-		pkill -f 'ffmpeg .*snapfifo_pipeline' 2>/dev/null
+	pkill -9 -f 'ffmpeg .*snapfifo_pipeline' 2>/dev/null
 }
 
 apply_snapserver() {
