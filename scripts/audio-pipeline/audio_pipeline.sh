@@ -28,10 +28,16 @@ build_args() {
 	FILTER=""
 	N=0
 	SOX_PIDS=""
+	SINGLE_PATH=""
+	SINGLE_RATE=""
 	add_input() {
 		local name="$1" path="$2" rate="$3" tmp
 		[ -n "$path" ] || return 0
 		[ -p "$path" ] || [ -e "$path" ] || return 0
+		if [ "$N" = "0" ]; then
+			SINGLE_PATH="$path"
+			SINGLE_RATE="$rate"
+		fi
 		if [ "$rate" = "$RATE" ]; then
 			INPUTS="$INPUTS -f s16le -ar $RATE -ac 2 -i $path"
 		else
@@ -70,6 +76,11 @@ start() {
 	}
 	rm -f "$OUT"
 	[ -p "$OUT" ] || mkfifo "$OUT" 2>/dev/null
+
+	# Single input already at the target rate: no FFmpeg/amix needed.
+	if [ "$N" = "1" ] && [ "$SINGLE_RATE" = "$RATE" ]; then
+		exec cat "$SINGLE_PATH" > "$OUT"
+	fi
 
 	ffmpeg -nostdin -y -hide_banner -loglevel warning \
 		$INPUTS \
