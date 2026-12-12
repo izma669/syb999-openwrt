@@ -144,6 +144,10 @@ case "$1" in
 	apply)
 		get_conf
 		if [ "$ENABLED" = "1" ]; then
+			# The rate router also reads /tmp/snapfifo; it must not compete
+			# with the pipeline for the same source.
+			/etc/init.d/snapfifo-router stop >/dev/null 2>&1
+			/etc/init.d/snapfifo-router disable >/dev/null 2>&1
 			/etc/init.d/snapserver stop >/dev/null 2>&1
 			apply_snapserver
 			/etc/init.d/audio_pipeline restart >/dev/null 2>&1
